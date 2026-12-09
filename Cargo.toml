@@ -1,0 +1,25 @@
+[package]
+name = "dns_switcher"
+version = "2.1.0"
+edition = "2021"
+authors = ["JoJiu"]
+description = "玖九 DNS 切换工具（JoJiu DNS Switcher）"
+
+[[bin]]
+name = "dns_switcher"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.29", default-features = false, features = ["glow"] }
+egui = { version = "0.29", default-features = false }
+miniz_oxide = "0.9"
+
+[build-dependencies]
+miniz_oxide = "0.9"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
