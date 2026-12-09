@@ -1,0 +1,22 @@
+# Rust 构建缓存与编译中间产物
+/target/
+
+# 本地打包产物（构建脚本生成，不应入库）
+/dist/
+*.exe
+
+# Windows / MSVC 中间文件
+*.pdb
+*.ilk
+*.exp
+*.obj
+*.o
+
+# 编辑器 / 系统杂项
+*.swp
+*.tmp
+*.log
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

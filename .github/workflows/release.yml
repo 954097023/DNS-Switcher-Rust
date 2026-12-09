@@ -1,0 +1,166 @@
+name: Build and Release
+
+# 触发与发版规则：
+# 1) push 到 main：常规构建。仅当「该版本 Release 尚不存在」，或提交信息/新增代码行中出现
+#    [release] 或 release: 标记时，才创建/更新 Release。
+# 2) push v* / release* / release/** 标签：视为显式重新发版，强制更新对应版本 Release 及附件。
+# 3) pull_request 到 main：只构建并上传 Actions 制品，不发布 Release。
+# 4) workflow_dispatch：手动显式重新发版。
+# 标记扫描会跳过 .github/workflows/**，避免工作流自身代码里的标记文字造成自触发。
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*', 'release*', 'release/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Read version and release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $manifest = Get-Content Cargo.toml -Raw
+          if ($manifest -match '(?m)^version\s*=\s*"([^"]+)"') {
+            $version = $Matches[1]
+          } else {
+            throw 'Cannot find [package] version in Cargo.toml'
+          }
+          # 版本以 Cargo.toml 为准；只有 vX.Y.Z 形式的标签会覆盖 Release 标签名，
+          # release* 标签仅作为“重新发版”的触发信号。
+          $tag = "v$version"
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -match '^v\d') {
+            $tag = $env:GITHUB_REF_NAME
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Detect explicit release request
+        id: intent
+        shell: pwsh
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          $reason = 'normal'
+          $explicit = $false
+
+          if ($env:EVENT -ne 'push') {
+            # pull_request / workflow_dispatch：不需要扫描提交，显式意图由事件本身表达。
+            $reason = $env:EVENT
+            $explicit = $true
+          } elseif ($env:REF -like 'refs/tags/*') {
+            $reason = 'tag'
+            $explicit = $true
+          } else {
+            $before = $env:BEFORE
+            $after = $env:AFTER
+            if ([string]::IsNullOrWhiteSpace($after)) { $after = 'HEAD' }
+            if ([string]::IsNullOrWhiteSpace($before) -or $before -match '^0{40}$') {
+              $parent = & git rev-parse "$after^" 2>$null
+              if ($LASTEXITCODE -eq 0) {
+                $before = $parent.Trim()
+              } else {
+                $before = (& git rev-list --max-parents=0 HEAD | Select-Object -First 1).Trim()
+              }
+            }
+
+            $messages = (& git log --format='%B' "$before..$after") -join "`n"
+            $diff = (& git diff --unified=0 $before $after -- . ':(exclude).github/workflows/**') -join "`n"
+            $pattern = '(?i)(\[release\]|release:)'
+
+            if ($messages -match $pattern) {
+              $explicit = $true
+              $reason = 'commit-message'
+            }
+            $addedLines = $diff -split "`n" | Where-Object { $_ -match '^\+[^+]' -and $_ -match $pattern }
+            if ($addedLines) {
+              $explicit = $true
+              $reason = 'commit-content'
+            }
+            if ($explicit -and $reason -eq 'normal') { $reason = 'commit-marker' }
+          }
+
+          "explicit=$($explicit.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "reason=$reason" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Check whether release tag already exists
+        id: released
+        shell: pwsh
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          & git ls-remote --exit-code --tags origin "refs/tags/$env:TAG" *> $null
+          "exists=$(($LASTEXITCODE -eq 0).ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package executable
+        id: package
+        shell: pwsh
+        run: |
+          $exeName = 'DNS' + [char]0x5207 + [char]0x6362 + [char]0x5DE5 + [char]0x5177 + '.exe'
+          $source = Join-Path (Get-Location) 'target\release\dns_switcher.exe'
+          if (-not (Test-Path -LiteralPath $source)) {
+            throw "Build output not found: $source"
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -LiteralPath $source -Destination (Join-Path (Get-Location) $exeName) -Force
+          $releaseAsset = Join-Path (Get-Location) ('dist\' + $exeName)
+          Copy-Item -LiteralPath $source -Destination $releaseAsset -Force
+          "asset=dist/$exeName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dns_switcher_${{ steps.meta.outputs.version }}_${{ github.sha }}
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create or update GitHub Release
+        if: >-
+          github.event_name != 'pull_request' &&
+          (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/release')) &&
+          (steps.intent.outputs.explicit == 'true' || steps.released.outputs.exists != 'true')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: 玖九 DNS 切换工具 ${{ steps.meta.outputs.tag }}
+          body: |
+            自动构建发布，提交：`${{ github.sha }}`
+            触发事件：`${{ github.event_name }}`
+            发版规则命中：`${{ steps.intent.outputs.reason }}`
+            源码分支/标签：`${{ github.ref_name }}`
+          files: ${{ steps.package.outputs.asset }}
+          generate_release_notes: true
+          overwrite_files: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
