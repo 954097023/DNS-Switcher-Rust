@@ -111,11 +111,20 @@ jobs:
       - name: Check whether release tag already exists
         id: released
         shell: pwsh
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          & git ls-remote --exit-code --tags origin "refs/tags/$env:TAG" *> $null
-          "exists=$(($LASTEXITCODE -eq 0).ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $tag = '${{ steps.meta.outputs.tag }}'
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            $tag = 'v${{ steps.meta.outputs.version }}'
+          }
+          $exists = 'false'
+          $tags = (& git ls-remote --tags origin) 2>$null
+          foreach ($line in $tags) {
+            if ($line -match "refs/tags/$([regex]::Escape($tag))$") {
+              $exists = 'true'
+              break
+            }
+          }
+          "exists=$exists" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Build release binary
         run: cargo build --release
