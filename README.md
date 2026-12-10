@@ -1,4 +1,4 @@
-# 🔧 玖九 DNS 切换工具 v2.1.0
+# 🔧 玖九 DNS 切换工具 v2.1.0 JoJiu DNS Switcher
 原生 **Rust + egui** 桌面 DNS 切换与并发延迟探测工具，单文件 EXE，无黑框、零外部 DLL 依赖。
 
 ## ✨ 核心亮点
