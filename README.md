@@ -11,7 +11,11 @@
 ## 🚀 快速使用
 - ▶️ 直接运行：双击 `DNS切换工具.exe`
 - 🔨 编译打包：运行 `build_release.bat` 一键构建；首次为全量编译，后续自动增量。
+
 <img width="1220" height="1154" alt="xgt" src="https://github.com/user-attachments/assets/e6ab3a27-5dc8-4935-8ea1-2b0a6177ef60" />
+<img width="258" height="312" alt="yuyan" src="https://github.com/user-attachments/assets/eb36a969-5acb-43fb-ba75-da16c9513307" />
+
+
 ## 📂 项目结构与文件职责
 ### 顶层文件夹
 | 文件夹 | 用途 |
