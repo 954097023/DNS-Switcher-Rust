@@ -13,12 +13,18 @@ mod imp {
 
     const SW_SHOWNORMAL: i32 = 1;
     const CP_ACP: u32 = 0;
+    const CP_OEMCP: u32 = 1;
     const CP_GBK: u32 = 936;
+    const MB_ERR_INVALID_CHARS: u32 = 0x0000_0008;
+    const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0000_0800;
+    const MOVEFILE_REPLACE_EXISTING: u32 = 0x0000_0001;
+    const MOVEFILE_WRITE_THROUGH: u32 = 0x0000_0008;
     const GWL_EXSTYLE: i32 = -20;
     const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
 
     const OFN_PATHMUSTEXIST: u32 = 0x0000_0800;
     const OFN_FILEMUSTEXIST: u32 = 0x0000_1000;
+    const OFN_OVERWRITEPROMPT: u32 = 0x0000_0002;
     const OFN_NOCHANGEDIR: u32 = 0x0000_0008;
     const OFN_EXPLORER: u32 = 0x0008_0000;
     const OFN_HIDEREADONLY: u32 = 0x0000_0004;
@@ -135,9 +141,19 @@ mod imp {
             lp_wide_char_str: *mut u16,
             cch_wide_char: i32,
         ) -> i32;
-        fn LoadLibraryA(lp_lib_file_name: *const u8) -> *mut c_void;
+        fn LoadLibraryExA(
+            lp_lib_file_name: *const u8,
+            h_file: *mut c_void,
+            dw_flags: u32,
+        ) -> *mut c_void;
+        fn FreeLibrary(h_lib_module: *mut c_void) -> i32;
         fn GetModuleHandleA(lp_module_name: *const u8) -> *mut c_void;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *const c_void;
+        fn MoveFileExW(
+            lp_existing_file_name: *const u16,
+            lp_new_file_name: *const u16,
+            dw_flags: u32,
+        ) -> i32;
     }
 
     #[link(name = "user32")]
@@ -155,6 +171,7 @@ mod imp {
     #[link(name = "comdlg32")]
     extern "system" {
         fn GetOpenFileNameW(lpofn: *mut OpenFileNameW) -> i32;
+        fn GetSaveFileNameW(lpofn: *mut OpenFileNameW) -> i32;
     }
 
     fn to_wide_null<S: AsRef<std::ffi::OsStr>>(s: S) -> Vec<u16> {
@@ -210,18 +227,21 @@ mod imp {
         )
     }
 
-    /// 零依赖解码 GBK (CP936) / 系统 ANSI 字节流，彻底替代 300KB 的 `encoding_rs`
-    pub fn decode_gbk_bytes(raw: &[u8]) -> String {
+    fn decode_with_codepages(raw: &[u8], codepages: &[u32]) -> String {
         if raw.is_empty() {
             return String::new();
         }
-        for cp in [CP_GBK, CP_ACP] {
+        let Ok(raw_len) = i32::try_from(raw.len()) else {
+            return String::from_utf8_lossy(raw).into_owned();
+        };
+        // 第一轮严格校验（MB_ERR_INVALID_CHARS），避免误匹配错误代码页导致乱码
+        for &cp in codepages {
             unsafe {
                 let needed = MultiByteToWideChar(
                     cp,
-                    0,
+                    MB_ERR_INVALID_CHARS,
                     raw.as_ptr(),
-                    raw.len() as i32,
+                    raw_len,
                     null_mut(),
                     0,
                 );
@@ -229,9 +249,29 @@ mod imp {
                     let mut wide = vec![0u16; needed as usize];
                     let written = MultiByteToWideChar(
                         cp,
+                        MB_ERR_INVALID_CHARS,
+                        raw.as_ptr(),
+                        raw_len,
+                        wide.as_mut_ptr(),
+                        needed,
+                    );
+                    if written > 0 {
+                        return String::from_utf16_lossy(&wide[..written as usize]);
+                    }
+                }
+            }
+        }
+        // 第二轮宽松回退（兼容含少量损坏字节的旧文本）
+        for &cp in codepages {
+            unsafe {
+                let needed = MultiByteToWideChar(cp, 0, raw.as_ptr(), raw_len, null_mut(), 0);
+                if needed > 0 {
+                    let mut wide = vec![0u16; needed as usize];
+                    let written = MultiByteToWideChar(
+                        cp,
                         0,
                         raw.as_ptr(),
-                        raw.len() as i32,
+                        raw_len,
                         wide.as_mut_ptr(),
                         needed,
                     );
@@ -242,6 +282,16 @@ mod imp {
             }
         }
         String::from_utf8_lossy(raw).into_owned()
+    }
+
+    /// 零依赖解码系统 ANSI / GBK (CP936) 字节流（优先系统 CP_ACP 以兼容繁中 Big5 / 日文 Shift-JIS / 西欧 CP1252）
+    pub fn decode_gbk_bytes(raw: &[u8]) -> String {
+        decode_with_codepages(raw, &[CP_ACP, CP_GBK])
+    }
+
+    /// 解码控制台子进程输出（优先 OEM 代码页，兼容非中文 Windows 系统）
+    pub fn decode_oem_bytes(raw: &[u8]) -> String {
+        decode_with_codepages(raw, &[CP_OEMCP, CP_ACP, CP_GBK])
     }
 
     unsafe extern "system" fn find_main_hwnd_cb(hwnd: *mut c_void, lparam: isize) -> i32 {
@@ -260,7 +310,10 @@ mod imp {
         unsafe {
             let active = GetActiveWindow();
             if !active.is_null() && IsWindowVisible(active) != 0 {
-                return Some(active);
+                let ex_style = GetWindowLongPtrW(active, GWL_EXSTYLE);
+                if (ex_style & WS_EX_TOOLWINDOW) == 0 {
+                    return Some(active);
+                }
             }
             let mut found: *mut c_void = null_mut();
             let tid = GetCurrentThreadId();
@@ -277,27 +330,59 @@ mod imp {
         }
     }
 
-    /// 判断是否为 Windows 10：仅用于启动时禁用液态玻璃主题，Windows 11 不受影响。
-    pub fn is_windows_10() -> bool {
+    fn windows_major_and_build() -> Option<(u32, u32)> {
+        use std::sync::OnceLock;
         type RtlGetVersionFn = unsafe extern "system" fn(*mut OsVersionInfoWin32) -> i32;
-
-        unsafe {
-            let ntdll = LoadLibraryA(b"ntdll.dll\0".as_ptr());
+        static VERSION_CACHE: OnceLock<Option<(u32, u32)>> = OnceLock::new();
+        *VERSION_CACHE.get_or_init(|| unsafe {
+            let ntdll = GetModuleHandleA(b"ntdll.dll\0".as_ptr());
             if ntdll.is_null() {
-                return false;
+                return None;
             }
             let p_get_version = GetProcAddress(ntdll, b"RtlGetVersion\0".as_ptr());
             if p_get_version.is_null() {
-                return false;
+                return None;
             }
             let get_version: RtlGetVersionFn = std::mem::transmute(p_get_version);
             let mut info: OsVersionInfoWin32 = std::mem::zeroed();
             info.dw_os_version_info_size = size_of::<OsVersionInfoWin32>() as u32;
             if get_version(&mut info) != 0 {
-                return false;
+                return None;
             }
-            // Windows 11 的内核版本为 10.0.22000 及以上；Windows 10 为 10.0.10240~19045。
-            info.dw_major_version == 10 && info.dw_build_number < 22000
+            Some((info.dw_major_version, info.dw_build_number))
+        })
+    }
+
+    /// 判断是否为 Windows 10：仅用于启动时禁用液态玻璃主题，Windows 11 不受影响。
+    pub fn is_windows_10() -> bool {
+        matches!(windows_major_and_build(), Some((10, build)) if build < 22000)
+    }
+
+    pub fn is_windows_11() -> bool {
+        matches!(
+            windows_major_and_build(),
+            Some((major, build)) if major > 10 || (major == 10 && build >= 22000)
+        )
+    }
+
+    pub fn open_url_in_browser(url: &str) -> bool {
+        let trimmed = url.trim();
+        let low = trimmed.to_ascii_lowercase();
+        if !(low.starts_with("http://") || low.starts_with("https://")) {
+            return false;
+        }
+        let op_w: Vec<u16> = "open\0".encode_utf16().collect();
+        let url_w: Vec<u16> = trimmed.encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let ret = ShellExecuteW(
+                null_mut(),
+                op_w.as_ptr(),
+                url_w.as_ptr(),
+                null(),
+                null(),
+                SW_SHOWNORMAL,
+            );
+            ret > 32
         }
     }
 
@@ -315,7 +400,11 @@ mod imp {
             unsafe extern "system" fn(*mut c_void, *mut WindowCompositionAttribData) -> i32;
 
         unsafe {
-            let dwm = LoadLibraryA(b"dwmapi.dll\0".as_ptr());
+            let dwm = LoadLibraryExA(
+                b"dwmapi.dll\0".as_ptr(),
+                null_mut(),
+                LOAD_LIBRARY_SEARCH_SYSTEM32,
+            );
             let mut dwm_backdrop_ok = false;
 
             if !dwm.is_null() {
@@ -387,6 +476,7 @@ mod imp {
                         dwm_backdrop_ok = true;
                     }
                 }
+                let _ = FreeLibrary(dwm);
             }
 
             // 4) Win10 / 早期 Win11 回退：SetWindowCompositionAttribute 亚克力模糊
@@ -439,9 +529,9 @@ mod imp {
     ) -> Option<PathBuf> {
         let mut filter_w: Vec<u16> = Vec::with_capacity(256);
         for (label, spec) in [
-            (f_both, "*.xlsx;*.csv"),
+            (f_both, "*.xlsx;*.csv;*.txt"),
             (f_xlsx, "*.xlsx"),
-            (f_csv, "*.csv"),
+            (f_csv, "*.csv;*.txt"),
             (f_all, "*.*"),
         ] {
             filter_w.extend(label.encode_utf16());
@@ -452,7 +542,7 @@ mod imp {
         filter_w.push(0);
 
         let title_w = to_wide_null(title);
-        let mut file_buf = vec![0u16; 1024];
+        let mut file_buf = vec![0u16; 4096];
 
         let mut ofn = OpenFileNameW {
             l_struct_size: size_of::<OpenFileNameW>() as u32,
@@ -500,6 +590,73 @@ mod imp {
         )))
     }
 
+    pub fn save_text_file_dialog(
+        title: &str,
+        default_name: &str,
+        f_txt: &str,
+        f_all: &str,
+    ) -> Option<PathBuf> {
+        let mut filter_w: Vec<u16> = Vec::with_capacity(128);
+        for (label, spec) in [(f_txt, "*.txt"), (f_all, "*.*")] {
+            filter_w.extend(label.encode_utf16());
+            filter_w.push(0);
+            filter_w.extend(spec.encode_utf16());
+            filter_w.push(0);
+        }
+        filter_w.push(0);
+
+        let title_w = to_wide_null(title);
+        let def_ext_w = to_wide_null("txt");
+        let mut file_buf = vec![0u16; 4096];
+        let def_u16: Vec<u16> = default_name.encode_utf16().collect();
+        let mut copy_len = def_u16.len().min(file_buf.len() - 1);
+        if copy_len > 0 && (0xD800..=0xDBFF).contains(&def_u16[copy_len - 1]) {
+            copy_len -= 1;
+        }
+        file_buf[..copy_len].copy_from_slice(&def_u16[..copy_len]);
+
+        let mut ofn = OpenFileNameW {
+            l_struct_size: size_of::<OpenFileNameW>() as u32,
+            hwnd_owner: find_main_window_hwnd().unwrap_or(null_mut()),
+            h_instance: null_mut(),
+            lpstr_filter: filter_w.as_ptr(),
+            lpstr_custom_filter: null_mut(),
+            n_max_cust_filter: 0,
+            n_filter_index: 1,
+            lpstr_file: file_buf.as_mut_ptr(),
+            n_max_file: file_buf.len() as u32,
+            lpstr_file_title: null_mut(),
+            n_max_file_title: 0,
+            lpstr_initial_dir: null(),
+            lpstr_title: title_w.as_ptr(),
+            flags: OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR,
+            n_file_offset: 0,
+            n_file_extension: 0,
+            lpstr_def_ext: def_ext_w.as_ptr(),
+            l_cust_data: 0,
+            lpfn_hook: null(),
+            lp_template_name: null(),
+            pv_reserved: null_mut(),
+            dw_reserved: 0,
+            flags_ex: 0,
+        };
+
+        let ok = unsafe { GetSaveFileNameW(&mut ofn) };
+        if ok == 0 {
+            return None;
+        }
+        let end = file_buf
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(file_buf.len());
+        if end == 0 {
+            return None;
+        }
+        Some(PathBuf::from(std::ffi::OsString::from_wide(
+            &file_buf[..end],
+        )))
+    }
+
     /// 整理进程堆碎片并回收初始化期/突发任务后不再访问的冷内存页（如显卡驱动一次性 GLSL 编译器表）
     pub fn trim_process_memory() {
         unsafe {
@@ -510,7 +667,25 @@ mod imp {
                     let _ = HeapCompact(h, 0);
                 }
             }
-            let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+            let h_proc = GetCurrentProcess();
+            let _ = SetProcessWorkingSetSize(h_proc, usize::MAX, usize::MAX);
+        }
+    }
+
+    pub fn replace_file_atomic(src: &Path, dst: &Path) -> std::io::Result<()> {
+        let src_w = to_wide_null(src);
+        let dst_w = to_wide_null(dst);
+        let ok = unsafe {
+            MoveFileExW(
+                src_w.as_ptr(),
+                dst_w.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        };
+        if ok != 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
         }
     }
 }
@@ -531,7 +706,7 @@ pub fn quote_windows_arg(arg: &str) -> String {
     if !arg.is_empty()
         && !arg
             .chars()
-            .any(|c| c == ' ' || c == '\t' || c == '\n' || c == '\x0b' || c == '"')
+            .any(|c| c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\x0b' || c == '"')
     {
         return arg.to_string();
     }
@@ -614,12 +789,46 @@ pub fn decode_ansi_or_gbk(raw: &[u8]) -> String {
     if raw.is_empty() {
         return String::new();
     }
+    // 支持 Excel / PowerShell 导出的 UTF-16 LE / BE BOM
+    if raw.len() >= 2 && raw[0] == 0xFF && raw[1] == 0xFE {
+        let units: Vec<u16> = raw[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    if raw.len() >= 2 && raw[0] == 0xFE && raw[1] == 0xFF {
+        let units: Vec<u16> = raw[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    // 剥离 UTF-8 BOM，避免 UTF-8 解码失败回退到 ANSI/GBK 时把 BOM 变成首列乱码
+    let stripped = raw.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(raw);
+    if let Ok(utf8) = std::str::from_utf8(stripped) {
+        return utf8.to_string();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        imp::decode_gbk_bytes(stripped)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        String::from_utf8_lossy(stripped).into_owned()
+    }
+}
+
+pub fn decode_console_bytes(raw: &[u8]) -> String {
+    if raw.is_empty() {
+        return String::new();
+    }
     if let Ok(utf8) = std::str::from_utf8(raw) {
         return utf8.trim_start_matches('\u{feff}').to_string();
     }
     #[cfg(target_os = "windows")]
     {
-        imp::decode_gbk_bytes(raw)
+        imp::decode_oem_bytes(raw)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -634,6 +843,29 @@ pub fn is_windows_10() -> bool {
     }
     #[cfg(not(target_os = "windows"))]
     {
+        false
+    }
+}
+
+pub fn is_windows_11() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        imp::is_windows_11()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
+pub fn open_url_in_browser(url: &str) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        imp::open_url_in_browser(url)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = url;
         false
     }
 }
@@ -668,10 +900,38 @@ pub fn pick_table_file_dialog(
     }
 }
 
+pub fn save_text_file_dialog(
+    title: &str,
+    default_name: &str,
+    f_txt: &str,
+    f_all: &str,
+) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        imp::save_text_file_dialog(title, default_name, f_txt, f_all)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (title, default_name, f_txt, f_all);
+        None
+    }
+}
+
 pub fn trim_process_memory() {
     #[cfg(target_os = "windows")]
     {
         imp::trim_process_memory();
+    }
+}
+
+pub fn replace_file_atomic(src: &Path, dst: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        imp::replace_file_atomic(src, dst)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::fs::rename(src, dst)
     }
 }
 

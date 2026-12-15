@@ -1,12 +1,11 @@
 name: Build and Release
 
 # 触发与发版规则：
-# 1) push 到 main：常规构建。仅当「该版本 Release 尚不存在」，或提交信息/新增代码行中出现
+# 1) push 到 main：常规构建。仅当「该版本 Release 尚不存在」，或提交信息中出现
 #    [release] 或 release: 标记时，才创建/更新 Release。
 # 2) push v* / release* / release/** 标签：视为显式重新发版，强制更新对应版本 Release 及附件。
 # 3) pull_request 到 main：只构建并上传 Actions 制品，不发布 Release。
 # 4) workflow_dispatch：手动显式重新发版。
-# 标记扫描会跳过 .github/workflows/**，避免工作流自身代码里的标记文字造成自触发。
 
 on:
   push:
@@ -43,7 +42,7 @@ jobs:
         shell: pwsh
         run: |
           $manifest = Get-Content Cargo.toml -Raw
-          if ($manifest -match '(?m)^version\s*=\s*"([^"]+)"') {
+          if ($manifest -match '(?ms)^\[package\].*?^version\s*=\s*"([^"]+)"') {
             $version = $Matches[1]
           } else {
             throw 'Cannot find [package] version in Cargo.toml'
@@ -90,19 +89,12 @@ jobs:
             }
 
             $messages = (& git log --format='%B' "$before..$after") -join "`n"
-            $diff = (& git diff --unified=0 $before $after -- . ':(exclude).github/workflows/**') -join "`n"
-            $pattern = '(?i)(\[release\]|release:)'
+            $pattern = '(?i)(\[release\]|^release:)'
 
             if ($messages -match $pattern) {
               $explicit = $true
               $reason = 'commit-message'
             }
-            $addedLines = $diff -split "`n" | Where-Object { $_ -match '^\+[^+]' -and $_ -match $pattern }
-            if ($addedLines) {
-              $explicit = $true
-              $reason = 'commit-content'
-            }
-            if ($explicit -and $reason -eq 'normal') { $reason = 'commit-marker' }
           }
 
           "explicit=$($explicit.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
@@ -126,14 +118,18 @@ jobs:
           }
           "exists=$exists" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
+      - name: Run unit tests
+        run: cargo test --locked
+
       - name: Build release binary
-        run: cargo build --release
+        run: cargo build --release --locked
 
       - name: Package executable
         id: package
         shell: pwsh
         run: |
-          $exeName = 'DNS' + [char]0x5207 + [char]0x6362 + [char]0x5DE5 + [char]0x5177 + '.exe'
+          $version = '${{ steps.meta.outputs.version }}'
+          $exeName = 'DNS' + [char]0x5207 + [char]0x6362 + [char]0x5DE5 + [char]0x5177 + '-V' + $version + '.exe'
           $source = Join-Path (Get-Location) 'target\release\dns_switcher.exe'
           if (-not (Test-Path -LiteralPath $source)) {
             throw "Build output not found: $source"
@@ -142,7 +138,11 @@ jobs:
           Copy-Item -LiteralPath $source -Destination (Join-Path (Get-Location) $exeName) -Force
           $releaseAsset = Join-Path (Get-Location) ('dist\' + $exeName)
           Copy-Item -LiteralPath $source -Destination $releaseAsset -Force
+          $hash = (Get-FileHash -LiteralPath $releaseAsset -Algorithm SHA256).Hash.ToLowerInvariant()
+          $shaPath = Join-Path (Get-Location) ('dist\' + $exeName + '.sha256')
+          "$hash  $exeName" | Out-File -FilePath $shaPath -Encoding ascii -NoNewline
           "asset=dist/$exeName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "sha256=dist/$exeName.sha256" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -166,7 +166,9 @@ jobs:
             触发事件：`${{ github.event_name }}`
             发版规则命中：`${{ steps.intent.outputs.reason }}`
             源码分支/标签：`${{ github.ref_name }}`
-          files: ${{ steps.package.outputs.asset }}
+          files: |
+            ${{ steps.package.outputs.asset }}
+            ${{ steps.package.outputs.sha256 }}
           generate_release_notes: true
           overwrite_files: true
           draft: false

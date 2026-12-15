@@ -1,6 +1,6 @@
 [package]
 name = "dns_switcher"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 authors = ["JoJiu"]
 description = "玖九 DNS 切换工具（JoJiu DNS Switcher）"

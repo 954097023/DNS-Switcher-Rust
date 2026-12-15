@@ -28,7 +28,7 @@ if errorlevel 1 (
 
 echo [2/2] Copying executable to root and dist\...
 if not exist "dist" mkdir "dist"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$name = ('DNS' + [char]0x5207 + [char]0x6362 + [char]0x5DE5 + [char]0x5177 + '.exe'); $dst = Join-Path 'dist' $name; Copy-Item -LiteralPath 'target\release\dns_switcher.exe' -Destination $name -Force; Copy-Item -LiteralPath 'target\release\dns_switcher.exe' -Destination $dst -Force; Write-Host ('Done: ' + (Resolve-Path $dst).Path)"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ver = (Select-String -Path 'Cargo.toml' -Pattern '^version\s*=\s*\"([^\"]+)\"' | Select-Object -First 1).Matches.Groups[1].Value; $name = ('DNS' + [char]0x5207 + [char]0x6362 + [char]0x5DE5 + [char]0x5177 + '-V' + $ver + '.exe'); $dst = Join-Path 'dist' $name; Copy-Item -LiteralPath 'target\release\dns_switcher.exe' -Destination $name -Force; Copy-Item -LiteralPath 'target\release\dns_switcher.exe' -Destination $dst -Force; Write-Host ('Done: ' + (Resolve-Path $dst).Path)"
 if errorlevel 1 (
     echo [FAILED] Could not copy output executable.
     pause

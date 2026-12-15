@@ -2,13 +2,45 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod i18n_src {
+    include!("src/i18n_entries.rs");
+}
+
+fn build_compressed_i18n_dict(out_dir: &Path) {
+    let entries = i18n_src::ENTRIES;
+    let mut raw = Vec::with_capacity(64 * 1024);
+    let count = u16::try_from(entries.len()).expect("i18n entry count overflow");
+    raw.extend_from_slice(&count.to_le_bytes());
+
+    let push_str = |buf: &mut Vec<u8>, s: &str| {
+        let bytes = s.as_bytes();
+        let len = u16::try_from(bytes.len()).expect("i18n string too long");
+        buf.extend_from_slice(&len.to_le_bytes());
+        buf.extend_from_slice(bytes);
+    };
+
+    for &(zh_cn, (zh_tw, en, ja)) in entries {
+        push_str(&mut raw, zh_cn);
+        push_str(&mut raw, zh_tw);
+        push_str(&mut raw, en);
+        push_str(&mut raw, ja);
+    }
+
+    let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 10);
+    fs::write(out_dir.join("i18n_dict.zz"), compressed).expect("write i18n_dict.zz");
+}
+
 fn main() {
     let ico_path = Path::new("assets/dns_switcher.ico");
     println!("cargo:rerun-if-changed=assets/dns_switcher.ico");
+    println!("cargo:rerun-if-changed=src/i18n_entries.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
 
     let ico_bytes = fs::read(ico_path).expect("failed to read assets/dns_switcher.ico");
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+
+    // 0. 编译期将四语种翻译词典最高等级 zlib 压缩，大幅削减 .rdata 与 .reloc 体积
+    build_compressed_i18n_dict(&out_dir);
 
     // 1. 编译期从 ICO 提取 64x64 RGBA 并使用 zlib 最高等级无损压缩（16KB -> ~3KB），大幅削减 .rdata 体积
     let rgba64 = extract_64x64_rgba_from_ico(&ico_bytes)
@@ -392,12 +424,13 @@ fn push_ver_string_kv(buf: &mut Vec<u8>, key: &str, value: &str) {
 }
 
 fn build_vs_version_info_blob() -> Vec<u8> {
-    let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "2.1.0".to_string());
-    let mut parts = pkg_ver
+    let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "2.2.0".to_string());
+    let core_ver = pkg_ver.split(&['-', '+'][..]).next().unwrap_or("2.2.0");
+    let mut parts = core_ver
         .split('.')
         .map(|p| p.parse::<u16>().unwrap_or(0));
     let major = parts.next().unwrap_or(2);
-    let minor = parts.next().unwrap_or(1);
+    let minor = parts.next().unwrap_or(2);
     let patch = parts.next().unwrap_or(0);
     let build = 0u16;
 
@@ -549,28 +582,61 @@ fn embed_resources_via_pure_rust_coff(ico: &[u8], out_dir: &Path) -> Result<(), 
         buf.extend_from_slice(&off.to_le_bytes());
     }
 
-    // Root 包含 3 类资源（按 ID 升序排列）：3 (RT_ICON), 14 (RT_GROUP_ICON), 16 (RT_VERSION)
-    let root_size = 16 + 3 * 8;
+    let manifest_blob: &[u8] = br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity version="2.2.0.0" processorArchitecture="amd64" name="JoJiu.DnsSwitcher" type="win32"/>
+  <description>JoJiu DNS Switcher</description>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+    </application>
+  </compatibility>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+    </windowsSettings>
+  </application>
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
+</assembly>
+"#;
+
+    // Root 包含 4 类资源（按 ID 升序排列）：3 (RT_ICON), 14 (RT_GROUP_ICON), 16 (RT_VERSION), 24 (RT_MANIFEST)
+    let root_size = 16 + 4 * 8;
     let icon_type_off = root_size;
     let icon_type_size = 16 + count * 8;
     let group_type_off = icon_type_off + icon_type_size;
     let group_type_size = 16 + 8;
     let ver_type_off = group_type_off + group_type_size;
     let ver_type_size = 16 + 8;
+    let manifest_type_off = ver_type_off + ver_type_size;
+    let manifest_type_size = 16 + 8;
 
-    let lang_dirs_start = ver_type_off + ver_type_size;
+    let lang_dirs_start = manifest_type_off + manifest_type_size;
     let single_lang_dir_size = 16 + 8;
-    let total_items = count + 2; // count icons + 1 group_icon + 1 version_info
+    let total_items = count + 3; // count icons + 1 group_icon + 1 version_info + 1 manifest
     let data_entries_start = lang_dirs_start + total_items * single_lang_dir_size;
     let payloads_start = data_entries_start + total_items * 16;
 
-    let mut rsrc = Vec::with_capacity(payloads_start + 48_000);
+    let mut rsrc = Vec::with_capacity(payloads_start + 52_000);
 
     // Level 1: Root Directory
-    push_dir_header(&mut rsrc, 3);
+    push_dir_header(&mut rsrc, 4);
     push_dir_entry(&mut rsrc, 3, icon_type_off as u32, true);
     push_dir_entry(&mut rsrc, 14, group_type_off as u32, true);
     push_dir_entry(&mut rsrc, 16, ver_type_off as u32, true);
+    push_dir_entry(&mut rsrc, 24, manifest_type_off as u32, true);
 
     // Level 2 (Type 3: RT_ICON -> IDs 1..=count)
     push_dir_header(&mut rsrc, count as u16);
@@ -589,11 +655,17 @@ fn embed_resources_via_pure_rust_coff(ico: &[u8], out_dir: &Path) -> Result<(), 
     let ver_lang_off = lang_dirs_start + (count + 1) * single_lang_dir_size;
     push_dir_entry(&mut rsrc, 1, ver_lang_off as u32, true);
 
-    // Level 3: Language Directories (0x0804 zh-CN)
+    // Level 2 (Type 24: RT_MANIFEST -> ID 1)
+    push_dir_header(&mut rsrc, 1);
+    let man_lang_off = lang_dirs_start + (count + 2) * single_lang_dir_size;
+    push_dir_entry(&mut rsrc, 1, man_lang_off as u32, true);
+
+    // Level 3: Language Directories (icons/version: 0x0804, manifest: 0x0409)
     for k in 0..total_items {
         push_dir_header(&mut rsrc, 1);
         let data_ent_off = data_entries_start + k * 16;
-        push_dir_entry(&mut rsrc, 0x0804, data_ent_off as u32, false);
+        let lang_id = if k == total_items - 1 { 0x0409 } else { 0x0804 };
+        push_dir_entry(&mut rsrc, lang_id, data_ent_off as u32, false);
     }
     assert_eq!(rsrc.len(), data_entries_start);
 
@@ -603,7 +675,8 @@ fn embed_resources_via_pure_rust_coff(ico: &[u8], out_dir: &Path) -> Result<(), 
         .iter()
         .map(|v| v.as_slice())
         .chain(std::iter::once(grp_dir.as_slice()))
-        .chain(std::iter::once(version_blob.as_slice()));
+        .chain(std::iter::once(version_blob.as_slice()))
+        .chain(std::iter::once(manifest_blob));
 
     for blob in all_payloads {
         while (payloads_start + blobs_buf.len()) % 8 != 0 {
@@ -673,10 +746,19 @@ fn embed_resources_via_pure_rust_coff(ico: &[u8], out_dir: &Path) -> Result<(), 
     let obj_path = out_dir.join("dns_switcher_icon_res.o");
     fs::write(&obj_path, coff).map_err(|e| format!("write coff: {e}"))?;
     println!("cargo:rustc-link-arg-bins={}", obj_path.display());
+    let is_release = env::var("PROFILE").as_deref() == Ok("release");
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
-        println!("cargo:rustc-link-arg-bins=-Wl,--stack,524288");
+        println!("cargo:rustc-link-arg-bins=-Wl,--stack,1048576");
+        if is_release {
+            println!("cargo:rustc-link-arg-bins=-Wl,--gc-sections");
+            println!("cargo:rustc-link-arg-bins=-Wl,-s");
+        }
     } else if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        println!("cargo:rustc-link-arg-bins=/STACK:524288");
+        println!("cargo:rustc-link-arg-bins=/STACK:1048576");
+        if is_release {
+            println!("cargo:rustc-link-arg-bins=/OPT:REF");
+            println!("cargo:rustc-link-arg-bins=/OPT:ICF");
+        }
     }
     Ok(())
 }

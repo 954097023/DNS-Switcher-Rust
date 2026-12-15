@@ -18,7 +18,6 @@ fn mmap_readonly_static(path: &Path) -> Option<&'static [u8]> {
 
     const GENERIC_READ: u32 = 0x8000_0000;
     const FILE_SHARE_READ: u32 = 0x0000_0001;
-    const FILE_SHARE_WRITE: u32 = 0x0000_0002;
     const OPEN_EXISTING: u32 = 3;
     const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080;
     const PAGE_READONLY: u32 = 0x02;
@@ -60,7 +59,7 @@ fn mmap_readonly_static(path: &Path) -> Option<&'static [u8]> {
         let h_file = CreateFileW(
             wide.as_ptr(),
             GENERIC_READ,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            FILE_SHARE_READ,
             null(),
             OPEN_EXISTING,
             FILE_ATTRIBUTE_NORMAL,
@@ -128,10 +127,13 @@ pub fn install_unified_ui_font(ctx: &egui::Context) {
         .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
         .join("Fonts");
 
-    // 优先使用 Microsoft YaHei UI (msyh.ttc#1)：简/繁/英/日全字库统一字重与基线，且数字 0-9 严格等宽
+    // 优先使用 Microsoft YaHei UI (msyh.ttc#1)，并补充繁中/日文系统字体候选，避免非简中系统出现缺字方框
     let candidates: &[(&str, bool)] = &[
         ("msyh.ttc", true),
         ("msyh.ttf", false),
+        ("msjh.ttc", true),
+        ("YuGothM.ttc", true),
+        ("meiryo.ttc", false),
         ("simhei.ttf", false),
         ("segoeui.ttf", false),
     ];
@@ -150,16 +152,17 @@ pub fn install_unified_ui_font(ctx: &egui::Context) {
         return;
     };
 
-    let mut fonts = egui::FontDefinitions::empty();
+    // 基于默认 FontDefinitions 插入主字体到首位，保留 egui 内置符号/表情回退字体
+    let mut fonts = egui::FontDefinitions::default();
     let mut fd = egui::FontData::from_static(font_slice);
     fd.index = face_index;
 
     fonts.font_data.insert("msyh_ui".to_string(), fd);
     if let Some(prop) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-        prop.push("msyh_ui".to_string());
+        prop.insert(0, "msyh_ui".to_string());
     }
     if let Some(mono) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
-        mono.push("msyh_ui".to_string());
+        mono.insert(0, "msyh_ui".to_string());
     }
 
     ctx.set_fonts(fonts);

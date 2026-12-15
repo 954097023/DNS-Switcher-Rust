@@ -89,6 +89,7 @@ pub enum GlassKind {
     Row,
     RowHover,
     RowSelected,
+    #[allow(dead_code)]
     RecessedWell,
     PingCapsule,
     BtnPrimary,
@@ -158,7 +159,9 @@ pub struct Palette {
     // —— 输入框 ——
     pub input_bg: Color32,
     pub input_border: Color32,
+    #[allow(dead_code)]
     pub input_fg: Color32,
+    #[allow(dead_code)]
     pub input_focus: Color32,
 
     // —— 次级按钮 ——
@@ -196,7 +199,9 @@ pub struct Palette {
     pub val_sec: Color32,
 
     // —— 滚动条 ——
+    #[allow(dead_code)]
     pub sb_thumb: Color32,
+    #[allow(dead_code)]
     pub sb_thumb_hover: Color32,
 }
 
@@ -226,9 +231,9 @@ pub const DARK_PALETTE: Palette = Palette {
     text_sub: rgb(0xA9, 0xB5, 0xCC),
     text_muted: rgb(0x7C, 0x89, 0xA3),
 
-    accent: rgb(0x5B, 0x8C, 0xFF),
-    accent_hover: rgb(0x7B, 0xA3, 0xFF),
-    accent_active: rgb(0x45, 0x74, 0xE6),
+    accent: rgb(0x3B, 0x6E, 0xF5),
+    accent_hover: rgb(0x5B, 0x8C, 0xFF),
+    accent_active: rgb(0x2F, 0x5B, 0xD8),
     accent_soft: rgb(0x1B, 0x2D, 0x57),
     on_accent: rgb(0xFF, 0xFF, 0xFF),
 
@@ -262,7 +267,7 @@ pub const DARK_PALETTE: Palette = Palette {
     btn_danger_border: rgb(0x57, 0x30, 0x36),
 
     disabled_bg: rgb(0x12, 0x19, 0x29),
-    disabled_fg: rgb(0x56, 0x62, 0x80),
+    disabled_fg: rgb(0x70, 0x7E, 0x9C),
     disabled_border: rgb(0x1F, 0x29, 0x40),
 
     admin_std_bg: rgb(0x29, 0x20, 0x0F),
@@ -391,9 +396,9 @@ pub const LIQUID_GLASS_PALETTE: Palette = Palette {
     text_sub: rgb(0xD8, 0xE8, 0xF8),
     text_muted: rgb(0x9C, 0xBC, 0xDC),
 
-    accent: rgb(0x22, 0xD3, 0xEE),
-    accent_hover: rgb(0x67, 0xE8, 0xF9),
-    accent_active: rgb(0x06, 0xB6, 0xD4),
+    accent: rgb(0x02, 0x84, 0xC7),
+    accent_hover: rgb(0x03, 0x69, 0xA1),
+    accent_active: rgb(0x07, 0x59, 0x85),
     accent_soft: rgba(56, 198, 248, 58),
     on_accent: rgb(0xFF, 0xFF, 0xFF),
 
@@ -427,8 +432,8 @@ pub const LIQUID_GLASS_PALETTE: Palette = Palette {
     btn_danger_border: rgba(253, 164, 175, 112),
 
     disabled_bg: rgba(148, 197, 248, 12),
-    disabled_fg: rgba(156, 188, 220, 108),
-    disabled_border: rgba(165, 218, 255, 28),
+    disabled_fg: rgba(176, 206, 236, 152),
+    disabled_border: rgba(165, 218, 255, 36),
 
     admin_std_bg: rgba(245, 158, 11, 42),
     admin_std_fg: rgb(0xFE, 0xF0, 0x8A),
@@ -509,7 +514,7 @@ pub const MINIMAL_BLACK_PALETTE: Palette = Palette {
     btn_danger_border: rgb(0xDC, 0x26, 0x26),
 
     disabled_bg: rgb(0xF4, 0xF4, 0xF5),
-    disabled_fg: rgb(0xA1, 0xA1, 0xAA),
+    disabled_fg: rgb(0x71, 0x71, 0x7A),
     disabled_border: rgb(0xE4, 0xE4, 0xE7),
 
     admin_std_bg: rgb(0xFF, 0xFF, 0xFF),
@@ -591,7 +596,7 @@ pub const MINIMAL_WHITE_PALETTE: Palette = Palette {
     btn_danger_border: rgb(0xF8, 0x71, 0x71),
 
     disabled_bg: rgb(0x12, 0x12, 0x15),
-    disabled_fg: rgb(0x52, 0x52, 0x5B),
+    disabled_fg: rgb(0x71, 0x71, 0x7A),
     disabled_border: rgb(0x27, 0x27, 0x2A),
 
     admin_std_bg: rgb(0x12, 0x12, 0x15),
@@ -752,7 +757,7 @@ fn vertical_glass_sheen_shape(
     mid_col: Color32,
     bot_col: Color32,
 ) -> Option<Shape> {
-    let inset = (radius * 0.32).clamp(1.2, 4.0);
+    let inset = (radius * 0.32).max(1.2);
     let r = rect.shrink(inset);
     if r.width() <= 4.0 || r.height() <= 4.0 {
         return None;
@@ -1024,19 +1029,19 @@ pub fn paint_liquid_glass_surface(
         GlassKind::BtnPrimary | GlassKind::BtnPrimaryHover | GlassKind::BtnPrimaryActive => {
             let (base, top_gloss, rim) = match kind {
                 GlassKind::BtnPrimaryHover => (
-                    rgba(22, 188, 248, 224),
-                    rgba(255, 255, 255, 72),
-                    rgba(224, 248, 255, 225),
+                    rgba(3, 120, 186, 236),
+                    rgba(255, 255, 255, 42),
+                    rgba(210, 244, 255, 225),
                 ),
                 GlassKind::BtnPrimaryActive => (
-                    rgba(3, 136, 198, 230),
-                    rgba(255, 255, 255, 32),
-                    rgba(165, 234, 255, 185),
+                    rgba(4, 96, 152, 242),
+                    rgba(255, 255, 255, 24),
+                    rgba(165, 234, 255, 195),
                 ),
                 _ => (
-                    rgba(10, 162, 230, 212),
-                    rgba(255, 255, 255, 56),
-                    rgba(204, 244, 255, 205),
+                    rgba(2, 132, 199, 228),
+                    rgba(255, 255, 255, 36),
+                    rgba(196, 240, 255, 205),
                 ),
             };
             painter.rect_filled(
@@ -1049,7 +1054,19 @@ pub fn paint_liquid_glass_surface(
                 pos2(rect.min.x + 1.0, rect.min.y + 1.0),
                 pos2(rect.max.x - 1.0, rect.center().y),
             );
-            painter.rect_filled(upper, Rounding::same((radius - 1.0).max(2.0)), top_gloss);
+            if upper.width() > 2.0 && upper.height() > 1.5 {
+                let top_r = (radius - 1.0).max(2.0);
+                painter.rect_filled(
+                    upper,
+                    Rounding {
+                        nw: top_r,
+                        ne: top_r,
+                        sw: 0.0,
+                        se: 0.0,
+                    },
+                    top_gloss,
+                );
+            }
             painter.rect_stroke(rect, r_round, Stroke::new(1.0_f32, rim));
             let inset_x = (radius * 0.75).max(5.0);
             paint_tapered_horizontal_specular(
@@ -1153,7 +1170,17 @@ pub fn paint_liquid_glass_surface(
                 pos2(rect.max.x - 1.0, rect.min.y + upper_h),
             );
             if upper.width() > 2.0 && upper.height() > 1.5 {
-                painter.rect_filled(upper, Rounding::same((radius - 1.0).max(2.0)), sheen_top);
+                let top_r = (radius - 1.0).max(2.0);
+                painter.rect_filled(
+                    upper,
+                    Rounding {
+                        nw: top_r,
+                        ne: top_r,
+                        sw: 0.0,
+                        se: 0.0,
+                    },
+                    sheen_top,
+                );
             }
 
             painter.rect_stroke(rect, r_round, Stroke::new(1.0_f32, final_rim));
@@ -1190,12 +1217,12 @@ pub fn apply_theme_to_egui(ctx: &egui::Context, p: &Palette) {
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.card_border);
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.text_main);
 
-    visuals.widgets.inactive.bg_fill = p.sb_thumb;
+    visuals.widgets.inactive.bg_fill = p.btn_sec_bg;
     visuals.widgets.inactive.weak_bg_fill = p.btn_sec_bg;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.btn_sec_border);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.btn_sec_fg);
 
-    visuals.widgets.hovered.bg_fill = p.sb_thumb_hover;
+    visuals.widgets.hovered.bg_fill = p.btn_sec_hover;
     visuals.widgets.hovered.weak_bg_fill = p.btn_sec_hover;
     visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.accent);
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, p.text_main);
