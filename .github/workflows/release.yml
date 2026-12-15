@@ -33,8 +33,6 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable-x86_64-pc-windows-gnu
 
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
@@ -131,7 +129,7 @@ jobs:
         shell: pwsh
         run: |
           $version = '${{ steps.meta.outputs.version }}'
-          $exeName = 'DNS' + [char]0x5207 + [char]0x6362 + [char]0x5DE5 + [char]0x5177 + '-V' + $version + '.exe'
+          $exeName = 'JoJiu-DNS-Switcher-v' + $version + '.exe'
           $source = Join-Path (Get-Location) 'target\release\dns_switcher.exe'
           if (-not (Test-Path -LiteralPath $source)) {
             throw "Build output not found: $source"
