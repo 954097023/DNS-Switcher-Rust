@@ -18,6 +18,19 @@
 - ⚡ **超低内存占用与真实测速**：空闲工作集 `< 10 MB`，日常交互 `12–18 MB`；网卡探测直驱 `iphlpapi.dll`，测速采用原生并发 UDP 53 DNS A 记录报文探测，零子进程开销。
 - 📋 **规范版本信息**：编译内置完整 Windows 版本版权信息与清单，状态栏展示版本号，点击可呼出多语言「关于软件」弹窗。
 
+## 🖼️ 界面预览
+
+<details>
+<summary><strong>点击展开查看 v2.2.0 界面截图（4 张）</strong></summary>
+
+<br>
+
+| <img width="420" alt="界面预览 1" src="https://github.com/user-attachments/assets/db652bfa-3e9f-48df-87bc-1db27528954a" /> | <img width="420" alt="界面预览 2" src="https://github.com/user-attachments/assets/d2330ac0-e895-4f2b-a819-71561201a9a4" /> |
+| :---: | :---: |
+| <img width="420" alt="界面预览 3" src="https://github.com/user-attachments/assets/69dfeb4c-fd70-4d69-ac55-0e86d147d302" /> | <img width="420" alt="界面预览 4" src="https://github.com/user-attachments/assets/f4ef658b-16b5-4b6f-bbfb-02a11d0171f1" /> |
+
+</details>
+
 ## v2.2.0 核心亮点与深度优化
 
 - **多网卡切换、IPv6 与 Windows 11 DoH（DNS over HTTPS）全面支持**：
@@ -134,6 +147,19 @@
 # JoJiu DNS Switcher v2.2.0 (Native Ultra-Lightweight Rust + egui Multi-Theme Edition)
 
 A native **Rust + egui (`eframe`)** desktop DNS switcher and concurrent latency probing tool for Windows. Single standalone executable with no console window, zero external DLL dependencies, and zero private font heap copies.
+
+## 🖼️ Screenshots
+
+<details>
+<summary><strong>Click to expand v2.2.0 UI screenshots (4 images)</strong></summary>
+
+<br>
+
+| <img width="420" alt="Screenshot 1" src="https://github.com/user-attachments/assets/db652bfa-3e9f-48df-87bc-1db27528954a" /> | <img width="420" alt="Screenshot 2" src="https://github.com/user-attachments/assets/d2330ac0-e895-4f2b-a819-71561201a9a4" /> |
+| :---: | :---: |
+| <img width="420" alt="Screenshot 3" src="https://github.com/user-attachments/assets/69dfeb4c-fd70-4d69-ac55-0e86d147d302" /> | <img width="420" alt="Screenshot 4" src="https://github.com/user-attachments/assets/f4ef658b-16b5-4b6f-bbfb-02a11d0171f1" /> |
+
+</details>
 
 ## v2.2.0 Highlights & Deep Optimizations
 
