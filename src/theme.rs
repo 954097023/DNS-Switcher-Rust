@@ -1225,10 +1225,10 @@ pub fn apply_theme_to_egui(ctx: &egui::Context, p: &Palette) {
     visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.accent);
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, p.text_main);
 
-    visuals.widgets.active.bg_fill = p.accent;
+    visuals.widgets.active.bg_fill = p.btn_sec_active;
     visuals.widgets.active.weak_bg_fill = p.btn_sec_active;
     visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, p.accent_active);
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, p.on_accent);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, p.text_main);
 
     visuals.selection.bg_fill = p.accent_soft;
     visuals.selection.stroke = Stroke::new(1.0_f32, p.accent);

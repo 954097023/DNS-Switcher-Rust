@@ -45,7 +45,7 @@
   - 新增**独立日志查看弹窗**与**日志导出**功能。
 - **多层光学「液态玻璃 (`Liquid Glass`)」视觉与自适应布局**：
   - Windows 11 接入原生 DWM 亚克力（Acrylic）实时窗口背景模糊（`DwmSetWindowAttribute` / `SetWindowCompositionAttribute`）与圆角沉浸式标题栏，构建四层玻璃深度体系；非 Windows 11 系统自动隐藏液态玻璃主题并回退为深色主题。
-  - 修复 Windows 10 下深色标题栏需拖动窗口才重绘的问题（通过 `SetWindowPos` / `WM_NCACTIVATE` / `RedrawWindow` 强制即时刷新非客户区），并同步写入 egui Dark/Light 双主题槽位，防止系统浅色主题切换重置输入框与复选框样式。
+  - 修复 Windows 10 下深色标题栏需拖动窗口才重绘的问题（通过 `SetWindowPos` / `WM_NCACTIVATE` / `RedrawWindow` 强制即时刷新非客户区），同步锁定 egui Dark/Light 双主题槽位防止系统主题切换重置控件底色，并优化控件按压激活态（`active`）配色与文字对比度。
   - 首次启动默认窗口宽度收窄至 `748px`（最小支持 `672px`），底部操作与日志卡片按内容紧凑锁高，窗口拉伸时多余垂直空间全部让给上方 DNS 列表；「自定义 DNS」输入框限高 `25px` 垂直居中。
 - **极致体积压缩（`~1.70 MB`，纯原生无壳 PE）与安全加固**：
   - 移除 `encoding_rs`、`serde` / `serde_json`、`zip`、`roxmltree`、`csv`、`rfd` 等全部重型第三方依赖，改由纯 Rust 轻量实现与 Win32 系统原生 API（`iphlpapi.dll`、`MultiByteToWideChar`、`GetOpenFileNameW` / `GetSaveFileNameW`）直驱。
@@ -162,7 +162,7 @@ A native **Rust + egui (`eframe`)** desktop DNS switcher and concurrent latency 
   - Added a **standalone log viewer modal** and **export logs to text file**.
 - **Multi-Layer Optical "Liquid Glass" Visuals & Adaptive Layout**:
   - Native Windows 11 DWM Acrylic real-time backdrop blur (`DwmSetWindowAttribute` / `SetWindowCompositionAttribute`) with rounded immersive titlebar and a four-layer glass depth hierarchy. On non-Windows 11 systems, Liquid Glass is automatically hidden (falling back to Dark theme).
-  - Fixed Windows 10 dark titlebar non-client redraw lag (forcing immediate repaint via `SetWindowPos` / `WM_NCACTIVATE` / `RedrawWindow`) and locked both egui Dark/Light style slots to prevent OS theme changes from resetting input/checkbox backgrounds.
+  - Fixed Windows 10 dark titlebar non-client redraw lag (forcing immediate repaint via `SetWindowPos` / `WM_NCACTIVATE` / `RedrawWindow`), locked both egui Dark/Light style slots to prevent OS theme changes from resetting input/checkbox backgrounds, and refined widget active-state fill and text contrast.
   - Compact default startup width (`748px`, minimum `672px`) with a height-locked bottom action/log card so extra vertical space automatically expands the DNS list; custom DNS inputs are vertically centered at `25px`.
 - **Ultra-Small Binary (`~1.70 MB`, Unpacked Native PE) & Security Hardening**:
   - Removed heavy dependencies (`encoding_rs`, `serde`/`serde_json`, `zip`, `roxmltree`, `csv`, `rfd`) in favor of pure Rust lightweight implementations and native Win32 APIs (`iphlpapi.dll`, `MultiByteToWideChar`, `GetOpenFileNameW` / `GetSaveFileNameW`).
