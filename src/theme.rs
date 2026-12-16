@@ -11,8 +11,6 @@ use egui::{
     TextureId,
 };
 
-use crate::win_sys::is_windows_10;
-
 const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
@@ -1241,15 +1239,17 @@ pub fn apply_theme_to_egui(ctx: &egui::Context, p: &Palette) {
     style.spacing.scroll.bar_inner_margin = 6.0;
     style.spacing.scroll.bar_outer_margin = 0.0;
     style.visuals = visuals;
-    ctx.set_style(style);
+    // 同时写入 egui 0.29 的 Dark/Light 双主题槽位并显式锁定当前 Theme，
+    // 防止系统浅色主题或 winit ThemeChanged 事件把输入框/复选框重置为默认白底。
+    ctx.set_style_of(egui::Theme::Dark, style.clone());
+    ctx.set_style_of(egui::Theme::Light, style);
+    ctx.set_theme(if p.is_dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    });
 
-    // Windows 10 的透明窗口在首次以深色系统标题栏渲染时，会把标题文字与窗口按钮画成白色、
-    // 但标题栏底色仍为浅色，出现黑块与按钮不可见（拖动窗口后才重绘恢复）。
-    // 因此 Win10 固定请求浅色标题栏（白底黑字、黑色按钮）；该命令只影响系统标题栏，
-    // 不影响上方 egui 内容区主题。Windows 11 保持原有逻辑不变。
-    let system_theme = if is_windows_10() {
-        egui::SystemTheme::Light
-    } else if p.is_dark {
+    let system_theme = if p.is_dark {
         egui::SystemTheme::Dark
     } else {
         egui::SystemTheme::Light

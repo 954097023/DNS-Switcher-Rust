@@ -12,11 +12,11 @@
 # 玖九 DNS 切换工具 v2.2.0（Rust + egui 原生超轻量多主题版）
 
 ## ✨ 核心亮点
-- 🪟 **液态玻璃视觉**：Win11 接入原生 DWM 亚克力模糊与圆角沉浸式标题栏，四层玻璃深度质感；Win10 自动降级深色主题，规避渲染异常。
-- 📐 **精致紧凑布局**：默认窗口宽 748px（最窄 672px），自定义 DNS 输入框统一行高与垂直居中，多语言排版自然协调。
-- 📦 **极致体积压缩**：纯原生 PE 仅 1.90MB；移除全部重型第三方依赖，改用 Win32 原生 API 直驱；资源段从 268KB 压缩至约 24KB。
-- ⚡ **超低内存占用**：空闲工作集＜10MB，日常交互 12–18MB；网卡探测与 Ping 测速直驱 `iphlpapi.dll`，无额外子进程开销，响应速度大幅提升。
-- 📋 **规范版本信息**：编译内置完整 Windows 版本版权信息，状态栏展示版本号，点击可呼出多语言关于弹窗。
+- 🪟 **液态玻璃视觉与 Win10/11 标题栏适配**：Windows 11 接入原生 DWM 亚克力模糊与圆角沉浸式标题栏，构建四层玻璃深度质感；非 Win11 系统自动隐藏液态玻璃并回退深色主题，Windows 10 支持沉浸式深色标题栏并强制即时重绘，同时锁定 egui 双主题槽位避免控件发白。
+- 📐 **精致紧凑与自适应布局**：默认窗口宽 `748px`（最窄 `672px`），底部操作卡片紧凑锁高，窗口拉伸时多余垂直空间自动分配给上方 DNS 列表；自定义 DNS 输入框统一行高与垂直居中，多语言排版自然协调。
+- 📦 **极致体积压缩**：纯原生无壳 PE 仅约 `1.70 MB`；移除全部重型第三方依赖，改用纯 Rust 与 Win32 原生 API 直驱；资源段从 `268 KB` 压缩至约 `24 KB`。
+- ⚡ **超低内存占用与真实测速**：空闲工作集 `< 10 MB`，日常交互 `12–18 MB`；网卡探测直驱 `iphlpapi.dll`，测速采用原生并发 UDP 53 DNS A 记录报文探测，零子进程开销。
+- 📋 **规范版本信息**：编译内置完整 Windows 版本版权信息与清单，状态栏展示版本号，点击可呼出多语言「关于软件」弹窗。
 
 ## v2.2.0 核心亮点与深度优化
 
@@ -43,12 +43,13 @@
   - 支持在界面中直接添加自定义 DNS 条目并持久保存，列表支持自然排序与**虚拟化滚动渲染**。
   - 配置文件读写升级为**原子替换写入**，防止异常中断导致配置损坏；`.xlsx` / `.csv` / `.tsv` 表格导入新增可选 **IPv6 / DoH 列**支持与防内存放大保护。
   - 新增**独立日志查看弹窗**与**日志导出**功能。
-- **多层光学「液态玻璃 (`Liquid Glass`)」视觉与紧凑布局**：
-  - Windows 11 接入原生 DWM 亚克力（Acrylic）实时窗口背景模糊（`DwmSetWindowAttribute` / `SetWindowCompositionAttribute`）与圆角沉浸式标题栏，构建四层玻璃深度体系；Windows 10 下自动隐藏液态玻璃主题并回退为深色主题，系统标题栏固定浅色以规避透明窗口深色标题栏首次渲染异常。
-  - 首次启动默认窗口宽度收窄至 `748px`（最小支持 `672px`），「自定义 DNS」行高与预设列表统一为 `38px`、输入框限高 `25px` 垂直居中。
-- **极致体积压缩（`~1.61 MB`，纯原生无壳 PE）与安全加固**：
+- **多层光学「液态玻璃 (`Liquid Glass`)」视觉与自适应布局**：
+  - Windows 11 接入原生 DWM 亚克力（Acrylic）实时窗口背景模糊（`DwmSetWindowAttribute` / `SetWindowCompositionAttribute`）与圆角沉浸式标题栏，构建四层玻璃深度体系；非 Windows 11 系统自动隐藏液态玻璃主题并回退为深色主题。
+  - 修复 Windows 10 下深色标题栏需拖动窗口才重绘的问题（通过 `SetWindowPos` / `WM_NCACTIVATE` / `RedrawWindow` 强制即时刷新非客户区），并同步写入 egui Dark/Light 双主题槽位，防止系统浅色主题切换重置输入框与复选框样式。
+  - 首次启动默认窗口宽度收窄至 `748px`（最小支持 `672px`），底部操作与日志卡片按内容紧凑锁高，窗口拉伸时多余垂直空间全部让给上方 DNS 列表；「自定义 DNS」输入框限高 `25px` 垂直居中。
+- **极致体积压缩（`~1.70 MB`，纯原生无壳 PE）与安全加固**：
   - 移除 `encoding_rs`、`serde` / `serde_json`、`zip`、`roxmltree`、`csv`、`rfd` 等全部重型第三方依赖，改由纯 Rust 轻量实现与 Win32 系统原生 API（`iphlpapi.dll`、`MultiByteToWideChar`、`GetOpenFileNameW` / `GetSaveFileNameW`）直驱。
-  - 翻译词典独立拆分至 `i18n_entries.rs`，配合零堆分配栈上模板匹配引擎与系统语言自动检测，初始化与突发任务后自动整理进程堆。
+  - 翻译词典独立拆分至 `i18n_entries.rs` 并在编译期生成二进制表直嵌（零运行时解压开销），配合零堆分配栈上模板匹配引擎与系统语言自动检测，初始化与突发任务后自动整理进程堆。
   - 系统命令统一通过 `System32` 绝对路径解析执行，提权交接参数严格校验与安全转义；编译期纯 Rust 原生嵌入 PNG-in-ICO 图标、完整 `RT_MANIFEST`（`asInvoker`、Win10/11 `supportedOS`、`PerMonitorV2` DPI、Common Controls v6）与 `VS_VERSION_INFO`（`2.2.0.0`），版本号与版权信息统一在底部状态栏展示并支持点击呼出多语言「关于软件」弹窗。
 
 <details>
@@ -61,39 +62,30 @@
 
 ## 快速使用与打包
 
-- **直接运行成品**：双击根目录 `DNS切换工具-V2.2.0.exe` 或 `dist\DNS切换工具-V2.2.0.exe`。
+- **直接运行成品**：下载 GitHub Release 中的 `JoJiu-DNS-Switcher-V2.2.0.exe` 直接双击运行（或运行本地编译生成的 `dist\DNS切换工具-V2.2.0.exe`）。
 - **重新编译打包**：双击 `build_release.bat`（自动读取 `Cargo.toml` 版本号并同步输出带版本号的成品 EXE 到根目录与 `dist\`）。
 - **注意**：若 `target/` 构建缓存已清空，首次编译为全量构建，耗时较长属正常现象，之后恢复增量编译。
 
-## 项目结构与文件职责
-
 ## 📂 项目结构与文件职责
+
 ### 顶层文件夹
 | 文件夹 | 用途 |
 |---|---|
 | `src\` | 全部 Rust 源码，10 个模块约 14,100 行（各模块职责见下表） |
 | `assets\` | 图标资源：`dns_switcher.ico`（多分辨率图标）、`dns_switcher_logo_44.png`（44px 徽标） |
-| `dist\` | 发布成品目录，存放 `DNS切换工具-V2.2.0.exe`，与根目录副本内容完全一致 |
+| `dist\` | 本地发布成品目录（已由 `.gitignore` 排除，不入库） |
 | `.cargo\` | Cargo 构建配置目录，内含 `config.toml`（链接参数统一由 `build.rs` 管理，此处仅作说明） |
 | `.github\` | GitHub Actions 自动化工作流目录，内含 `workflows\release.yml` 自动构建发布配置 |
 | `target\` | Cargo 构建缓存（中间产物、依赖库、增量缓存），纯属可再生数据，已由 `.gitignore` 排除，发布 GitHub 时无需入库 |
 
 ### 构建与配置文件
-| 文件 | 职责 |
-|---|---|
-| `Cargo.toml` | 项目清单、依赖与 release 优化配置 |
-| `Cargo.lock` | 依赖版本锁定，Cargo 自动维护 |
-| `build.rs` | 编译预处理：资源嵌入、版本信息、链接参数 |
-| `build_release.bat` | 一键编译打包脚本 |
-| `README.md` | 项目说明文档 |
-
 | 文件 | 行数 | 职责 |
 |---|---|---|
 | `Cargo.toml` | 25 | 项目清单：包名 / 版本 / 作者 / 描述、运行与构建依赖、release 优化策略（体积最小 + LTO + 去符号 + panic=abort） |
 | `Cargo.lock` | 2653 | 依赖精确版本与校验和锁定，保证每次编译依赖一致；**由 Cargo 自动维护，勿手动修改** |
-| `build.rs` | 758 | 编译前预处理：从 ICO 提取并 zlib 压缩 64×64 图标、用纯 Rust 构造 COFF 资源嵌入图标、`RT_MANIFEST` 与 `VS_VERSION_INFO`、输出链接参数 |
+| `build.rs` | 757 | 编译前预处理：生成内置多语言二进制词典、提取并 zlib 压缩 64×64 图标、纯 Rust 构造 COFF 资源嵌入图标、`RT_MANIFEST` 与 `VS_VERSION_INFO`、输出链接参数 |
 | `build_release.bat` | 38 | 一键打包：检查工具链 → `cargo build --release` → 复制 EXE 到根目录与 `dist\`（依赖 `%~dp0`，须留在根目录） |
-| `.gitignore` | — | Git 忽略规则，排除 `target\` 构建产物及临时文件 |
+| `.gitignore` | 22 | Git 忽略规则，排除 `target\`、`dist\`、`*.exe` 及临时文件 |
 | `README.md` | 自适应 | 本文件：项目说明、使用打包方式与升级指南（中英双语） |
 
 > `target\` 为编译产物缓存，属可再生数据，删除不影响源码与成品功能，重新执行编译会自动重建。
@@ -168,12 +160,13 @@ A native **Rust + egui (`eframe`)** desktop DNS switcher and concurrent latency 
   - Add and persist custom DNS entries directly in the UI, with natural sorting and **virtualized scroll rendering** for large lists.
   - Upgraded config persistence to **atomic file replacement** to prevent corruption; `.xlsx` / `.csv` / `.tsv` table import now supports optional **IPv6 / DoH columns** with memory-amplification protection.
   - Added a **standalone log viewer modal** and **export logs to text file**.
-- **Multi-Layer Optical "Liquid Glass" Visuals & Compact Layout**:
-  - Native Windows 11 DWM Acrylic real-time backdrop blur (`DwmSetWindowAttribute` / `SetWindowCompositionAttribute`) with rounded immersive titlebar and a four-layer glass depth hierarchy. On Windows 10, Liquid Glass is automatically hidden (falling back to Dark theme) with a light titlebar to avoid Win10 transparent-window dark titlebar artifacts.
-  - Compact default startup width (`748px`, minimum `672px`) with unified `38px` row height and vertically centered `25px` custom DNS inputs.
-- **Ultra-Small Binary (`~1.61 MB`, Unpacked Native PE) & Security Hardening**:
+- **Multi-Layer Optical "Liquid Glass" Visuals & Adaptive Layout**:
+  - Native Windows 11 DWM Acrylic real-time backdrop blur (`DwmSetWindowAttribute` / `SetWindowCompositionAttribute`) with rounded immersive titlebar and a four-layer glass depth hierarchy. On non-Windows 11 systems, Liquid Glass is automatically hidden (falling back to Dark theme).
+  - Fixed Windows 10 dark titlebar non-client redraw lag (forcing immediate repaint via `SetWindowPos` / `WM_NCACTIVATE` / `RedrawWindow`) and locked both egui Dark/Light style slots to prevent OS theme changes from resetting input/checkbox backgrounds.
+  - Compact default startup width (`748px`, minimum `672px`) with a height-locked bottom action/log card so extra vertical space automatically expands the DNS list; custom DNS inputs are vertically centered at `25px`.
+- **Ultra-Small Binary (`~1.70 MB`, Unpacked Native PE) & Security Hardening**:
   - Removed heavy dependencies (`encoding_rs`, `serde`/`serde_json`, `zip`, `roxmltree`, `csv`, `rfd`) in favor of pure Rust lightweight implementations and native Win32 APIs (`iphlpapi.dll`, `MultiByteToWideChar`, `GetOpenFileNameW` / `GetSaveFileNameW`).
-  - Split the four-language dictionary into `i18n_entries.rs` with a zero-heap-allocation stack template matcher and automatic process heap trimming after initialization/burst tasks.
+  - Split the four-language dictionary into `i18n_entries.rs` and embedded it as a pre-built binary table (`i18n_dict.bin`, zero runtime decompression overhead) with a zero-heap-allocation stack template matcher and automatic process heap trimming after initialization/burst tasks.
   - System commands are resolved via absolute `System32` paths with strict UAC handoff argument validation and escaping. Pure Rust build-time COFF `.rsrc` embeds PNG-in-ICO icons, full `RT_MANIFEST` (`asInvoker`, Win10/11 `supportedOS`, `PerMonitorV2` DPI, Common Controls v6), and `VS_VERSION_INFO` (`2.2.0.0`).
 
 <details>
@@ -199,7 +192,7 @@ A native **Rust + egui (`eframe`)** desktop DNS switcher and concurrent latency 
 
 ## Quick Start & Build
 
-- **Run Directly**: Double-click `DNS切换工具-V2.2.0.exe` in the root directory or `dist\DNS切换工具-V2.2.0.exe`.
+- **Run Directly**: Download `JoJiu-DNS-Switcher-V2.2.0.exe` from GitHub Releases and double-click to run (or run the locally built `dist\DNS切换工具-V2.2.0.exe`).
 - **Rebuild & Package**: Double-click `build_release.bat` (automatically reads the version from `Cargo.toml` and syncs the versioned EXE to both root and `dist\`).
 - **Note**: If the `target/` build cache has been cleaned, the first build will be a full compilation; subsequent builds will be incremental.
 
@@ -211,7 +204,7 @@ A native **Rust + egui (`eframe`)** desktop DNS switcher and concurrent latency 
 |---|---|
 | `src\` | All Rust source code: 10 modules, ~14,100 lines (details below) |
 | `assets\` | Icon assets: `dns_switcher.ico` (multi-resolution) and `dns_switcher_logo_44.png` (44px badge) |
-| `dist\` | Release distribution folder containing `DNS切换工具-V2.2.0.exe` (identical to root copy) |
+| `dist\` | Local release output folder (excluded by `.gitignore`, not committed to GitHub) |
 | `.cargo\` | Cargo config directory (`config.toml`; linker flags are managed centrally in `build.rs`) |
 | `.github\` | GitHub Actions workflows (`workflows\release.yml` for automated release builds) |
 | `target\` | Cargo build cache (regenerable artifacts, excluded by `.gitignore`, not committed to GitHub) |

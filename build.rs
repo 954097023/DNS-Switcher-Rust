@@ -26,8 +26,7 @@ fn build_compressed_i18n_dict(out_dir: &Path) {
         push_str(&mut raw, ja);
     }
 
-    let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 10);
-    fs::write(out_dir.join("i18n_dict.zz"), compressed).expect("write i18n_dict.zz");
+    fs::write(out_dir.join("i18n_dict.bin"), raw).expect("write i18n_dict.bin");
 }
 
 fn main() {

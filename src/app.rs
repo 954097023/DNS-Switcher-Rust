@@ -35,7 +35,7 @@ use crate::theme::{
     ThemeMode, ALL_THEMES,
 };
 use crate::win_sys::{
-    apply_window_backdrop, generate_unique_hex, is_admin, is_windows_10, is_windows_11,
+    apply_window_backdrop, generate_unique_hex, is_admin, is_windows_11,
     now_timestamp_str, open_url_in_browser, pick_table_file_dialog, relaunch_as_admin,
     save_text_file_dialog, trim_process_memory,
 };
@@ -312,9 +312,8 @@ impl DnsSwitcherApp {
                 }
             }
         }
-        // Windows 10 下液态玻璃会导致系统标题栏与窗口边框渲染异常，启动时回退为默认深色主题；
-        // Windows 11 保持原有主题逻辑不变。
-        if is_windows_10() && theme_mode == ThemeMode::LiquidGlass {
+        // 液态玻璃仅在 Windows 11 上提供，其它系统启动时自动回退为默认深色主题。
+        if !is_windows_11() && theme_mode == ThemeMode::LiquidGlass {
             theme_mode = ThemeMode::Dark;
         }
         if pending_action.is_some() {
@@ -628,8 +627,8 @@ impl DnsSwitcherApp {
     }
 
     fn set_theme(&mut self, ctx: &egui::Context, new_mode: ThemeMode) {
-        // Windows 10 不支持液态玻璃，禁止切换，避免标题栏与边框渲染异常。
-        if is_windows_10() && new_mode == ThemeMode::LiquidGlass {
+        // 液态玻璃仅在 Windows 11 上支持，其它系统禁止切换。
+        if !is_windows_11() && new_mode == ThemeMode::LiquidGlass {
             return;
         }
         if new_mode == self.theme_mode {
@@ -2835,6 +2834,12 @@ impl DnsSwitcherApp {
         });
     }
 
+    fn log_card_target_height(&self) -> f32 {
+        let has_auto_opt_stats = self.auto_opt_enabled
+            && (self.auto_opt_success_count > 0 || self.auto_opt_fail_count > 0);
+        if has_auto_opt_stats { 146.0 } else { 130.0 }
+    }
+
     fn render_dns_card(&mut self, ui: &mut Ui, p: &'static Palette) {
         let lang = self.lang;
         let modal_open = self.modal.is_some();
@@ -2843,12 +2848,13 @@ impl DnsSwitcherApp {
 
         let rem_before_dns = ui.available_height();
         let fixed_dns_parts_h = 108.0;
-        let reserved_log_and_footer_h = 186.0;
+        let log_card_h = self.log_card_target_height();
+        // 预留：DNS 卡片与底部卡片间距(9) + 底部卡片高度 + 底部卡片与底栏间距(4) + 底栏高度(24) + 余量(2)
+        let reserved_log_and_footer_h = 9.0 + log_card_h + 4.0 + 24.0 + 2.0;
         let dynamic_max_list_h = (rem_before_dns
             - fixed_dns_parts_h
-            - 9.0
             - reserved_log_and_footer_h)
-            .clamp(82.0, 268.0);
+            .max(82.0);
 
         draw_card_frame(ui, p, |ui| {
             // 1. 卡片标题 + Excel 导入/删除工具栏（右侧按钮先行布局，左侧标题按剩余宽度自适应截断并悬停提示，彻底杜绝日文/英文长标题重叠）
@@ -2999,12 +3005,7 @@ impl DnsSwitcherApp {
             let total_rows = presets_len + imp_count;
             let row_gap = 6.0;
             let unified_row_h = 50.0;
-            let exact_list_h = if total_rows == 0 {
-                unified_row_h
-            } else {
-                total_rows as f32 * unified_row_h + (total_rows.saturating_sub(1)) as f32 * row_gap
-            };
-            let view_h = exact_list_h.min(dynamic_max_list_h);
+            let view_h = dynamic_max_list_h;
 
             let mut clicked_select: Option<String> = None;
             let mut toggled_check: Option<String> = None;
@@ -3020,8 +3021,9 @@ impl DnsSwitcherApp {
             ui.push_id("dns_server_scroll_list", |ui| {
                 ui.spacing_mut().item_spacing.y = row_gap;
                 ScrollArea::vertical()
+                    .min_scrolled_height(view_h)
                     .max_height(view_h)
-                    .auto_shrink([false, true])
+                    .auto_shrink([false, false])
                     .show_rows(ui, unified_row_h, total_rows, |ui, row_range| {
                         let row_w = ui.available_width();
                         for idx in row_range {
@@ -3248,8 +3250,9 @@ impl DnsSwitcherApp {
     fn render_log_card(&mut self, ui: &mut Ui, p: &'static Palette) {
         let lang = self.lang;
         let modal_open = self.modal.is_some() || self.log_modal_open;
-        // 底部严格预留 30px（4px 间距 + 24px 状态栏 + 2px 余量），确保底部「执行结果」按钮与版权栏完整可见
-        let exact_rem_h = (ui.available_height() - 30.0).max(128.0);
+        // 底部卡片按内容紧凑锁高，多余垂直空间全部让给上方 DNS 服务列表；同时预留 30px 给底栏
+        let target_h = self.log_card_target_height();
+        let exact_rem_h = (ui.available_height() - 30.0).clamp(128.0, target_h);
 
         draw_card_frame_exact_height(ui, p, exact_rem_h, |ui| {
             let total_w = ui.available_width().max(260.0);
@@ -4088,6 +4091,7 @@ impl DnsSwitcherApp {
         let max_label_w = ctx.fonts(|fonts| {
             ALL_THEMES
                 .iter()
+                .filter(|&&t| is_windows_11() || t != ThemeMode::LiquidGlass)
                 .map(|t| {
                     fonts
                         .layout_no_wrap(tr(t.label_key(), lang), theme_font.clone(), Color32::WHITE)
@@ -4123,8 +4127,8 @@ impl DnsSwitcherApp {
                     ui.spacing_mut().item_spacing.y = 2.0;
 
                     for &t_mode in ALL_THEMES {
-                        // Windows 10 下隐藏液态玻璃选项，仅 Windows 11 显示。
-                        if is_windows_10() && t_mode == ThemeMode::LiquidGlass {
+                        // 仅 Windows 11 显示液态玻璃选项，其它系统隐藏。
+                        if !is_windows_11() && t_mode == ThemeMode::LiquidGlass {
                             continue;
                         }
                         let active = t_mode == self.theme_mode;

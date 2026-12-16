@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::win_sys::detect_system_locale;
 
-static I18N_DICT_ZZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/i18n_dict.zz"));
+static I18N_DICT_BIN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/i18n_dict.bin"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lang {
@@ -106,13 +106,7 @@ fn read_str_from_slice<'a>(buf: &'a [u8], pos: &mut usize) -> Option<&'a str> {
 fn load_lang_dict(lang: Lang) -> LangDict {
     let mut exact = HashMap::new();
     let mut templates = Vec::new();
-    let Ok(raw) = miniz_oxide::inflate::decompress_to_vec_zlib(I18N_DICT_ZZ) else {
-        return LangDict {
-            lang,
-            exact,
-            templates,
-        };
-    };
+    let raw = I18N_DICT_BIN;
     if raw.len() < 2 {
         return LangDict {
             lang,

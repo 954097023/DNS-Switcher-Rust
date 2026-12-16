@@ -21,6 +21,15 @@ mod imp {
     const MOVEFILE_WRITE_THROUGH: u32 = 0x0000_0008;
     const GWL_EXSTYLE: i32 = -20;
     const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+    const WM_NCACTIVATE: u32 = 0x0086;
+    const RDW_INVALIDATE: u32 = 0x0001;
+    const RDW_UPDATENOW: u32 = 0x0100;
+    const RDW_FRAME: u32 = 0x0400;
 
     const OFN_PATHMUSTEXIST: u32 = 0x0000_0800;
     const OFN_FILEMUSTEXIST: u32 = 0x0000_1000;
@@ -166,6 +175,22 @@ mod imp {
         fn IsWindowVisible(h_wnd: *mut c_void) -> i32;
         fn GetWindowLongPtrW(h_wnd: *mut c_void, n_index: i32) -> isize;
         fn GetActiveWindow() -> *mut c_void;
+        fn SetWindowPos(
+            h_wnd: *mut c_void,
+            h_wnd_insert_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            u_flags: u32,
+        ) -> i32;
+        fn RedrawWindow(
+            h_wnd: *mut c_void,
+            lprc_update: *const c_void,
+            hrgn_update: *mut c_void,
+            flags: u32,
+        ) -> i32;
+        fn SendMessageW(h_wnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> isize;
     }
 
     #[link(name = "comdlg32")]
@@ -413,11 +438,8 @@ mod imp {
 
                 if !p_set_attr.is_null() {
                     let set_attr: DwmSetWindowAttributeFn = std::mem::transmute(p_set_attr);
-                    // 1) 标题栏沉浸式深浅色（Win11=20, Win10=19）
-                    // Windows 10 下启用沉浸式深色标题栏时，DWM 会把标题文字与最小化/最大化/关闭按钮画成白色，
-                    // 但标题栏底色仍保持浅色，导致文字出现黑块、按钮不可见；因此 Win10 固定使用浅色标题栏
-                    // （白底黑字、黑色按钮），Windows 11 保持原有逻辑不变。
-                    let dark_val: i32 = if is_dark && !is_windows_10() { 1 } else { 0 };
+                    // 1) 标题栏沉浸式深浅色（Win11 / Win10 20H1+ = 20, 早期 Win10 1809/1903 = 19）
+                    let dark_val: i32 = if is_dark { 1 } else { 0 };
                     let r20 = set_attr(
                         hwnd,
                         20,
@@ -514,6 +536,28 @@ mod imp {
                         let _ = swca(hwnd, &mut data);
                     }
                 }
+            }
+            // 5) 强制刷新非客户区（标题栏），修复 Win10 下设置深色标题栏后未立即重绘、
+            //    需要拖动窗口才变黑的问题。
+            let _ = SetWindowPos(
+                hwnd,
+                null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+            if is_windows_10() && IsWindowVisible(hwnd) != 0 {
+                let is_active = GetActiveWindow() == hwnd;
+                let _ = SendMessageW(hwnd, WM_NCACTIVATE, if is_active { 0 } else { 1 }, 0);
+                let _ = SendMessageW(hwnd, WM_NCACTIVATE, if is_active { 1 } else { 0 }, 0);
+                let _ = RedrawWindow(
+                    hwnd,
+                    null(),
+                    null_mut(),
+                    RDW_FRAME | RDW_INVALIDATE | RDW_UPDATENOW,
+                );
             }
         }
         true
