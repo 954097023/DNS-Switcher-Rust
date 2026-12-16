@@ -18,6 +18,13 @@
 - ⚡ **超低内存占用与真实测速**：空闲工作集 `< 10 MB`，日常交互 `12–18 MB`；网卡探测直驱 `iphlpapi.dll`，测速采用原生并发 UDP 53 DNS A 记录报文探测，零子进程开销。
 - 📋 **规范版本信息**：编译内置完整 Windows 版本版权信息与清单，状态栏展示版本号，点击可呼出多语言「关于软件」弹窗。
 
+<details>
+<summary><strong>## 🖼️ 界面预览
+<img width="1125" height="1154" alt="image" src="https://github.com/user-attachments/assets/db652bfa-3e9f-48df-87bc-1db27528954a" />
+<img width="1126" height="1154" alt="image" src="https://github.com/user-attachments/assets/d2330ac0-e895-4f2b-a819-71561201a9a4" />
+<img width="1125" height="1154" alt="image" src="https://github.com/user-attachments/assets/69dfeb4c-fd70-4d69-ac55-0e86d147d302" />
+<img width="1125" height="1154" alt="image" src="https://github.com/user-attachments/assets/f4ef658b-16b5-4b6f-bbfb-02a11d0171f1" />
+
 ## v2.2.0 核心亮点与深度优化
 
 - **多网卡切换、IPv6 与 Windows 11 DoH（DNS over HTTPS）全面支持**：
